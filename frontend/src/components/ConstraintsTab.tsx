@@ -78,7 +78,7 @@ export function ConstraintsTab({
             onClick={onAutoFix}
             className="mt-2 w-full rounded-lg bg-rose-500 px-3 py-2 text-xs font-bold text-white hover:bg-rose-400 disabled:opacity-40 cursor-pointer"
           >
-            🛠️ Let the solver fix it
+            Auto-fix broken rules
           </button>
         )}
       </div>

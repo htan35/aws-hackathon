@@ -2,39 +2,41 @@
 
 :root,
 [data-theme="dark"] {
-  --bg-app: #090d16;
-  --bg-panel: #111827;
-  --bg-elevated: #1a2336;
-  --bg-hover: #222d44;
-  --border-subtle: #25324a;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --canvas-bg: #0c1220;
-  --canvas-grid: #172033;
-  --aisle-bg: rgba(56, 189, 248, 0.08);
-  --aisle-stroke: rgba(56, 189, 248, 0.25);
-  --draught-bg: rgba(59, 130, 246, 0.12);
-  --seat-empty: rgba(148, 163, 184, 0.15);
-  --seat-empty-stroke: #475569;
+  color-scheme: dark;
+  --bg-app: #0f0f12;
+  --bg-panel: #18181b;
+  --bg-elevated: #222227;
+  --bg-hover: #2c2c33;
+  --border-subtle: #2e2e36;
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --canvas-bg: #131317;
+  --canvas-grid: #27272f;
+  --aisle-bg: rgba(56, 189, 248, 0.07);
+  --aisle-stroke: rgba(56, 189, 248, 0.28);
+  --draught-bg: rgba(59, 130, 246, 0.11);
+  --seat-empty: rgba(161, 161, 170, 0.16);
+  --seat-empty-stroke: #52525b;
 }
 
 [data-theme="light"] {
-  --bg-app: #f1f5f9;
+  color-scheme: light;
+  --bg-app: #f7f6f2;
   --bg-panel: #ffffff;
-  --bg-elevated: #f8fafc;
-  --bg-hover: #e2e8f0;
-  --border-subtle: #cbd5e1;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --canvas-bg: #ffffff;
-  --canvas-grid: #e5e9f0;
-  --aisle-bg: rgba(14, 165, 233, 0.09);
+  --bg-elevated: #f3f1ec;
+  --bg-hover: #e7e4dc;
+  --border-subtle: #dfd9ce;
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+  --canvas-bg: #fcfbf9;
+  --canvas-grid: #e5e0d6;
+  --aisle-bg: rgba(14, 165, 233, 0.07);
   --aisle-stroke: rgba(14, 165, 233, 0.35);
-  --draught-bg: rgba(37, 99, 235, 0.09);
-  --seat-empty: #f1f5f9;
-  --seat-empty-stroke: #94a3b8;
+  --draught-bg: rgba(37, 99, 235, 0.08);
+  --seat-empty: #f4f4f5;
+  --seat-empty-stroke: #a1a1aa;
 }
 
 html,
@@ -44,7 +46,12 @@ body,
   margin: 0;
   background-color: var(--bg-app);
   color: var(--text-primary);
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @keyframes pulse-sightline {
@@ -77,13 +84,31 @@ body,
 .seat-in { animation: seat-in 0.4s ease-out both; transform-box: fill-box; transform-origin: center; }
 .seat-ping { animation: seat-ping 1.2s ease-in-out infinite; }
 
-/* Light theme: darken the pale accent text used in banners and badges */
-[data-theme="light"] .text-amber-100, [data-theme="light"] .text-amber-200, [data-theme="light"] .text-amber-300, [data-theme="light"] .text-amber-400 { color: #b45309; }
-[data-theme="light"] .text-emerald-100, [data-theme="light"] .text-emerald-200, [data-theme="light"] .text-emerald-300, [data-theme="light"] .text-emerald-400 { color: #047857; }
-[data-theme="light"] .text-rose-100, [data-theme="light"] .text-rose-200, [data-theme="light"] .text-rose-300, [data-theme="light"] .text-rose-400 { color: #be123c; }
-[data-theme="light"] .text-sky-200, [data-theme="light"] .text-sky-300, [data-theme="light"] .text-sky-400 { color: #0369a1; }
+/* Light theme: ensure strong contrast on accent text and surfaces */
+[data-theme="light"] .text-amber-100,
+[data-theme="light"] .text-amber-200,
+[data-theme="light"] .text-amber-300,
+[data-theme="light"] .text-amber-400 { color: #b45309; }
+
+[data-theme="light"] .text-emerald-100,
+[data-theme="light"] .text-emerald-200,
+[data-theme="light"] .text-emerald-300,
+[data-theme="light"] .text-emerald-400 { color: #047857; }
+
+[data-theme="light"] .text-rose-100,
+[data-theme="light"] .text-rose-200,
+[data-theme="light"] .text-rose-300,
+[data-theme="light"] .text-rose-400 { color: #be123c; }
+
+[data-theme="light"] .text-sky-200,
+[data-theme="light"] .text-sky-300,
+[data-theme="light"] .text-sky-400 { color: #0369a1; }
+
+[data-theme="light"] .text-violet-300,
 [data-theme="light"] .text-violet-400 { color: #6d28d9; }
-[data-theme="light"] .bg-rose-950\/70, [data-theme="light"] .bg-rose-900\/40 { background-color: #ffe4e6; }
+
+[data-theme="light"] .bg-rose-950\/70,
+[data-theme="light"] .bg-rose-900\/40 { background-color: #ffe4e6; }
 
 @keyframes confetti-fall {
   0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }

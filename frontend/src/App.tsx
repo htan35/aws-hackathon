@@ -47,7 +47,14 @@ export function App() {
     handleExportCsv,
   } = usePlanner();
 
-  const [theme, setTheme] = useState<'dark' | 'light'>('light');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      const saved = window.localStorage.getItem('shaadi.theme');
+      return saved === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
   const [selectedTableId, setSelectedTableId] = useState<string | null>('T01');
   const [activeTab, setActiveTab] = useState<InspectorTab>('rules');
   const [selectedGuestId, setSelectedGuestId] = useState<string | null>(null);
@@ -68,6 +75,11 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    try {
+      window.localStorage.setItem('shaadi.theme', theme);
+    } catch {
+      // ignore
+    }
   }, [theme]);
 
   const handleToggleOverlay = (key: keyof OverlayState) => {

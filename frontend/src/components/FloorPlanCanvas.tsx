@@ -139,10 +139,10 @@ export function FloorPlanCanvas({
       </div>
       {canDrag && (
         <div
-          className="pointer-events-none absolute right-2 top-2 z-10 rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-sm"
+          className="pointer-events-none absolute right-3 top-2.5 z-10 rounded-full border px-3 py-1 text-[11px] font-medium shadow-sm"
           style={{ backgroundColor: 'var(--bg-panel)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
         >
-          🎮 Drag any guest to another table. Try to break a rule!
+          Drag any guest seat to another table to test rules
         </div>
       )}
       <svg
@@ -183,30 +183,22 @@ export function FloorPlanCanvas({
         preserveAspectRatio="xMidYMid meet"
       >
         <defs>
-          <pattern id="gridPaper" width="20" height="20" patternUnits="userSpaceOnUse">
-            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="var(--canvas-grid)" strokeWidth="0.8" />
-          </pattern>
           <radialGradient id="heaterGlowActive" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#f97316" stopOpacity="0.45" />
-            <stop offset="55%" stopColor="#f59e0b" stopOpacity="0.16" />
+            <stop offset="0%" stopColor="#f97316" stopOpacity="0.4" />
+            <stop offset="55%" stopColor="#f59e0b" stopOpacity="0.14" />
             <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
           </radialGradient>
         </defs>
 
-        <rect x="0" y="0" width="960" height="720" fill="url(#gridPaper)" />
+        <rect x="0" y="0" width="960" height="720" fill="var(--canvas-bg)" />
 
-        {/* Decor, for orientation */}
-        <g fontSize="20" textAnchor="middle" pointerEvents="none">
-          <text x="285" y="47">🎁</text>
-          <text x="285" y="66" fontSize="7" fill="var(--text-muted)">GIFTS</text>
-          <text x="675" y="47">🎂</text>
-          <text x="675" y="66" fontSize="7" fill="var(--text-muted)">CAKE</text>
-          <text x="62" y="690">🔊</text>
-          <text x="62" y="704" fontSize="7" fill="var(--text-muted)">DJ</text>
-          <text x="898" y="690">📸</text>
-          <text x="898" y="704" fontSize="7" fill="var(--text-muted)">PHOTO BOOTH</text>
-          <text x="480" y="690">🍽️</text>
-          <text x="480" y="704" fontSize="7" fill="var(--text-muted)">BUFFET</text>
+        {/* Subtle zone markers */}
+        <g fontSize="8" fontWeight="600" letterSpacing="1.2" textAnchor="middle" pointerEvents="none" fill="var(--text-muted)">
+          <text x="285" y="45">GIFTS</text>
+          <text x="675" y="45">CAKE</text>
+          <text x="64" y="694">DJ</text>
+          <text x="480" y="694">BUFFET</text>
+          <text x="888" y="694">PHOTO BOOTH</text>
         </g>
 
         {/* Subtle Hall Frame */}
@@ -343,11 +335,11 @@ export function FloorPlanCanvas({
             <text
               y="4"
               textAnchor="middle"
-              fontSize="9.5"
+              fontSize="9"
               fontWeight="600"
-              fill="#60a5fa"
+              fill="#3b82f6"
             >
-              🚪 {did === 'door_L' ? 'DOOR (COLD AIR)' : 'DOOR (COLD AIR)'}
+              {did === 'door_L' ? 'DOOR L (COLD)' : 'DOOR R (COLD)'}
             </text>
           </g>
         ))}
