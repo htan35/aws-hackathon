@@ -29,7 +29,9 @@ import type {
 
 const STORAGE_KEY = 'shaadi.activePlanId';
 const POLL_INTERVAL_MS = 1000;
-const POLL_TIMEOUT_MS = 45_000;
+const POLL_TIMEOUT_MS = 90_000;
+const COLD_START_HINT_MS = 8_000;
+const MAX_POLL_NETWORK_RETRIES = 3;
 
 export interface BannerError {
   title: string;
@@ -37,6 +39,22 @@ export interface BannerError {
   status?: number;
   deficits?: Record<string, number>;
   canRefresh?: boolean;
+  canCreateNew?: boolean;
+}
+
+export interface SuccessNotice {
+  title: string;
+  message: string;
+}
+
+const DEFICIT_LABELS: Record<string, string> = {
+  seatDeficit: 'more seats needed',
+  spaceDeficit: 'more space units needed (wheelchairs use 2)',
+  wheelchairDeficit: 'more wheelchair-accessible spots needed',
+};
+
+export function describeDeficit(key: string, value: number): string {
+  return `${value} ${DEFICIT_LABELS[key] ?? key}`;
 }
 
 function readInitialPlanId(): string | null {
@@ -82,6 +100,7 @@ export function usePlanner() {
   const [isSolving, setIsSolving] = useState<boolean>(false);
   const [solvingLabel, setSolvingLabel] = useState<string>('');
   const [error, setError] = useState<BannerError | null>(null);
+  const [notice, setNotice] = useState<SuccessNotice | null>(null);
 
   const pollTokenRef = useRef<number>(0);
   const pollAbortRef = useRef<AbortController | null>(null);
@@ -96,11 +115,36 @@ export function usePlanner() {
 
   const toBannerError = useCallback((err: unknown, fallbackTitle: string): BannerError => {
     if (err instanceof ApiError) {
+      if (err.status === 409) {
+        return {
+          title: 'Plan changed elsewhere',
+          message:
+            'Another solve is already running or this plan was updated in another tab. Refresh to load the latest version, then try again.',
+          status: 409,
+          canRefresh: true,
+        };
+      }
+      if (err.status === 404) {
+        return {
+          title: 'Plan not found',
+          message: 'This plan link has expired or does not exist. Create a new hall to start over.',
+          status: 404,
+          canCreateNew: true,
+        };
+      }
+      if (err.status === 0) {
+        return {
+          title: 'Cannot reach the AWS API',
+          message: `${err.message}. Check your connection and retry; the first call after a quiet period can take a few seconds while Lambda warms up.`,
+          status: 0,
+          canRefresh: true,
+        };
+      }
       return {
-        title: err.status === 409 ? '409 Conflict' : fallbackTitle,
-        message: err.message,
+        title: fallbackTitle,
+        message: err.status >= 500 ? `Server error (${err.status}): ${err.message}` : err.message,
         status: err.status,
-        canRefresh: err.status === 409 || err.status === 0,
+        canRefresh: true,
       };
     }
     return {
@@ -128,8 +172,25 @@ export function usePlanner() {
         setVersions(verRes.versions);
         setManualViolations(planRes.diff?.evaluation ?? null);
         setServerRivalEdges(planRes.diff?.rivalEdges ?? null);
+        // Restore the last solver race so the "3 Solvers" tab is populated on a fresh page load.
+        const runId = planRes.meta?.activeRunId;
+        if (runId) {
+          getRun(runId)
+            .then((run) => {
+              if (run.status !== 'RUNNING') setLastRun((prev) => prev ?? run);
+            })
+            .catch(() => {
+              // Non-critical: the arena tab simply stays empty.
+            });
+        }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (err instanceof ApiError && err.status === 404) {
+          setPlanId(null);
+          persistPlanId(null);
+          setSnapshot(null);
+          setMeta(null);
+        }
         setError(toBannerError(err, 'Failed to load plan'));
       } finally {
         setIsLoading(false);
@@ -152,6 +213,8 @@ export function usePlanner() {
       stopPolling();
       const myToken = pollTokenRef.current;
       const startedAt = Date.now();
+      let networkRetries = 0;
+      let coldHintShown = false;
 
       const step = async () => {
         if (pollTokenRef.current !== myToken) return;
@@ -159,8 +222,8 @@ export function usePlanner() {
           setIsSolving(false);
           setSolvingLabel('');
           setError({
-            title: 'Solve Timeout',
-            message: 'Step Functions run did not finish within 45s. Click Refresh to check status.',
+            title: 'Still solving',
+            message: 'The Step Functions run has not reported back within 90s. It may still finish; click Refresh to check.',
             canRefresh: true,
           });
           return;
@@ -173,7 +236,12 @@ export function usePlanner() {
           if (pollTokenRef.current !== myToken) return;
           setLastRun(run);
 
+          networkRetries = 0;
           if (run.status === 'RUNNING') {
+            if (!coldHintShown && Date.now() - startedAt > COLD_START_HINT_MS) {
+              coldHintShown = true;
+              setSolvingLabel('Workers warming up (Lambda cold start)...');
+            }
             window.setTimeout(() => {
               void step();
             }, POLL_INTERVAL_MS);
@@ -185,18 +253,34 @@ export function usePlanner() {
 
           if (run.status === 'COMPLETED') {
             await loadPlanAndVersions(targetPlanId);
+            const d = run.diff;
+            const secs = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+            if (d) {
+              const base = d.unchanged_count + d.moved_count;
+              const keptPct = base > 0 ? Math.round((d.unchanged_count / base) * 1000) / 10 : 100;
+              const hard = d.evaluation?.hard_violations ?? 0;
+              setNotice({
+                title: `${run.triggerLabel} done in ${secs}s`,
+                message:
+                  run.mode === 'initial'
+                    ? `Seated ${d.newly_seated_count + d.moved_count + d.unchanged_count} guests. ${hard === 0 ? 'All must-have rules satisfied.' : `${hard} must-have rule violation(s) remain.`} Winner: ${run.winningWorkerId ?? 'n/a'}.`
+                    : `Seated ${d.newly_seated_count} new, moved only ${d.moved_count}, kept ${keptPct}% of guests in place. ${hard === 0 ? 'All must-have rules still satisfied.' : `${hard} must-have rule violation(s) remain.`}`,
+              });
+            }
           } else if (run.status === 'INFEASIBLE') {
             setError({
-              title: 'INFEASIBLE Constraints',
-              message: run.errorMessage || 'Pre-flight feasibility check rejected input constraints.',
+              title: 'No valid seating exists',
+              message:
+                (run.errorMessage || 'The pre-flight check found the rules cannot all be met.') +
+                ' Nothing was changed: the previous plan is still active. Open reserve tables, unpin a table, or remove guests and try again.',
               deficits: run.deficits,
               canRefresh: true,
             });
             await loadPlanAndVersions(targetPlanId);
           } else {
             setError({
-              title: 'Solve Failed',
-              message: run.errorMessage || 'Step Functions execution failed.',
+              title: 'Solve failed',
+              message: `${run.errorMessage || 'Step Functions execution failed.'} The previous plan is still active.`,
               canRefresh: true,
             });
             await loadPlanAndVersions(targetPlanId);
@@ -204,9 +288,16 @@ export function usePlanner() {
         } catch (err) {
           if (err instanceof DOMException && err.name === 'AbortError') return;
           if (pollTokenRef.current !== myToken) return;
+          if (networkRetries < MAX_POLL_NETWORK_RETRIES) {
+            networkRetries += 1;
+            window.setTimeout(() => {
+              void step();
+            }, POLL_INTERVAL_MS * 2 * networkRetries);
+            return;
+          }
           setIsSolving(false);
           setSolvingLabel('');
-          setError(toBannerError(err, 'Polling error'));
+          setError(toBannerError(err, 'Lost contact with the solve'));
         }
       };
 
@@ -220,6 +311,7 @@ export function usePlanner() {
     setIsLoading(true);
     setIsSolving(false);
     setError(null);
+    setNotice(null);
     setLastRun(null);
     setExecutionArn(null);
     try {
@@ -253,15 +345,18 @@ export function usePlanner() {
       }
 
       setError(null);
+      setNotice(null);
       setIsSolving(true);
       setSolvingLabel(
         mutation?.type === 'rsvp_verma'
-          ? 'Solving +8 Verma RSVP...'
+          ? 'Seating 8 late Verma RSVPs...'
           : mutation?.type === 'heater_failure'
-            ? 'Re-routing around Heater A failure...'
+            ? 'Heater A failed: re-warming grandparents...'
             : mutation?.type === 'uncle_feud'
-              ? 'Resolving Uncle Feud...'
-              : 'Running 3-Worker Step Functions Arena...',
+              ? 'New feud: separating the uncles...'
+              : mode === 'incremental'
+                ? 'Repairing with minimal moves...'
+                : '3 solvers racing on Step Functions...',
       );
 
       try {
@@ -314,6 +409,7 @@ export function usePlanner() {
     async (guestId: string, targetTableId: string) => {
       if (!planId || !meta) return;
       setError(null);
+      setNotice(null);
       try {
         const res = await manualMove(planId, {
           expectedVersion: meta.activeVersion,
@@ -326,6 +422,19 @@ export function usePlanner() {
         setDiff(res.diff);
         setManualViolations(res.violations);
         setServerRivalEdges(res.rivalEdges);
+        const mover = res.snapshot.guests.find((g) => g.id === guestId);
+        const hv = res.violations?.hard_violations ?? 0; // backend reports a penalty total here, so treat it as a flag
+        if (hv > 0) {
+          setError({
+            title: `💥 Rule broken`,
+            message: `You moved ${mover?.name ?? guestId} to ${targetTableId} and broke a must-have rule${res.rivalEdges?.length ? ` (${res.rivalEdges.length} feud${res.rivalEdges.length === 1 ? '' : 's'} now too close, see the red marks)` : ''}. Press "Let the solver fix it" in the Rules panel to repair it with the fewest moves.`,
+          });
+        } else {
+          setNotice({
+            title: `Moved ${mover?.name ?? guestId} to ${targetTableId}`,
+            message: 'All must-have rules still hold. Check the Rules panel to see how comfort scores changed.',
+          });
+        }
         const verRes = await listVersions(planId);
         setVersions(verRes.versions);
       } catch (err) {
@@ -381,6 +490,8 @@ export function usePlanner() {
     solvingLabel,
     isHistoricalView,
     error,
+    notice,
+    clearNotice: () => setNotice(null),
     clearError: () => setError(null),
     handleCreatePlan,
     handleStartSolve,

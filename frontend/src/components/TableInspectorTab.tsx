@@ -94,7 +94,7 @@ export function TableInspectorTab({
           className="flex items-center justify-center gap-1.5 rounded-lg bg-rose-500 px-3 py-2 text-xs font-bold text-white hover:bg-rose-400 disabled:opacity-40 cursor-pointer"
         >
           <Sparkles className="h-3.5 w-3.5" />
-          Auto-Fix Violations (Step Functions)
+          Let the solver fix it
         </button>
       )}
 

@@ -17,7 +17,7 @@ import time
 from copy import deepcopy
 from typing import Any
 
-# Penalty constants (keep in sync with CLAUDE.md)
+# Penalty constants
 HARD = 100_000
 ADJACENT_RIVAL = 50_000
 RESERVE_OPEN = 800

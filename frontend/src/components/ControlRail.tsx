@@ -20,6 +20,9 @@ export interface OverlayState {
 
 interface ControlRailProps {
   hasPlan: boolean;
+  hasSolved: boolean;
+  vermaAlreadyRsvpd: boolean;
+  heaterAOff: boolean;
   isLoading: boolean;
   isSolving: boolean;
   isHistoricalView: boolean;
@@ -35,6 +38,9 @@ interface ControlRailProps {
 
 export function ControlRail({
   hasPlan,
+  hasSolved,
+  vermaAlreadyRsvpd,
+  heaterAOff,
   isLoading,
   isSolving,
   isHistoricalView,
@@ -48,10 +54,11 @@ export function ControlRail({
   onExportCsv,
 }: ControlRailProps) {
   const mutDisabled = !hasPlan || isLoading || isSolving || isHistoricalView;
+  const chaosDisabled = mutDisabled || !hasSolved;
 
   return (
     <aside
-      className="flex w-64 shrink-0 flex-col justify-between gap-3 overflow-y-auto border-r p-3"
+      className="flex w-full shrink-0 flex-col justify-between gap-3 border-b p-3 lg:w-64 lg:overflow-y-auto lg:border-b-0 lg:border-r"
       style={{
         backgroundColor: 'var(--bg-panel)',
         borderColor: 'var(--border-subtle)',
@@ -74,7 +81,7 @@ export function ControlRail({
             }}
           >
             <Plus className="h-3.5 w-3.5 text-emerald-400" />
-            New 400-Guest Hall
+            New 400-guest hall
           </button>
 
           <button
@@ -84,8 +91,11 @@ export function ControlRail({
             className="flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-3 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-40 cursor-pointer"
           >
             <Play className="h-3.5 w-3.5" />
-            Initial Solve (Step Functions)
+            {hasSolved ? 'Re-solve from scratch' : 'Solve seating on AWS'}
           </button>
+          <div className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+            Step Functions runs 3 solvers in parallel on Lambda; the best valid plan wins.
+          </div>
           {isHistoricalView && (
             <div className="text-[11px] text-amber-400">
               Locked on historical view (latest is v{activeVersion}).
@@ -97,23 +107,34 @@ export function ControlRail({
         <div className="flex flex-col gap-1.5 border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
             <Sparkles className="h-3 w-3 text-amber-400" />
-            Chaos Triggers
+            Wedding-day surprises
+          </div>
+          <div className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+            {hasSolved
+              ? 'Each one re-solves incrementally, moving as few guests as possible.'
+              : 'Solve the hall first, then throw these at it.'}
           </div>
 
           <button
             type="button"
-            disabled={mutDisabled}
+            disabled={chaosDisabled || vermaAlreadyRsvpd}
+            title={vermaAlreadyRsvpd ? 'The Vermas are already seated in this plan' : undefined}
             onClick={() => onStartSolve('incremental', { type: 'rsvp_verma' })}
             className="flex items-center gap-2 rounded-md border px-2.5 py-2 text-left text-xs font-medium transition hover:opacity-90 disabled:opacity-40 cursor-pointer"
             style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}
           >
             <UserPlus className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-            <span>+8 Verma Family RSVP</span>
+            <span className="flex flex-col">
+              <span>Late RSVP: +8 Vermas</span>
+              <span className="text-[10px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                {vermaAlreadyRsvpd ? 'Already seated' : '2 grandparents + 1 wheelchair user'}
+              </span>
+            </span>
           </button>
 
           <button
             type="button"
-            disabled={mutDisabled}
+            disabled={chaosDisabled || heaterAOff}
             onClick={() =>
               onStartSolve('incremental', {
                 type: 'heater_failure',
@@ -124,18 +145,28 @@ export function ControlRail({
             style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}
           >
             <ThermometerSnowflake className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-            <span>Fail Heater A (Zone A)</span>
+            <span className="flex flex-col">
+              <span>Heater A breaks down</span>
+              <span className="text-[10px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                {heaterAOff ? 'Already off' : 'Left side goes cold'}
+              </span>
+            </span>
           </button>
 
           <button
             type="button"
-            disabled={mutDisabled}
+            disabled={chaosDisabled}
             onClick={() => onStartSolve('incremental', { type: 'uncle_feud' })}
             className="flex items-center gap-2 rounded-md border px-2.5 py-2 text-left text-xs font-medium transition hover:opacity-90 disabled:opacity-40 cursor-pointer"
             style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}
           >
             <Swords className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-            <span>Add Uncle Feud</span>
+            <span className="flex flex-col">
+              <span>New uncle feud</span>
+              <span className="text-[10px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                Two guests must now sit apart
+              </span>
+            </span>
           </button>
         </div>
 
