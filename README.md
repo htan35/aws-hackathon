@@ -3,7 +3,6 @@
 A constraint-aware, real-time seating optimization engine and interactive hall command center built for **400+ guests** at an Indian winter wedding—powered by **AWS Step Functions**, **AWS Lambda**, **DynamoDB**, **S3**, **API Gateway**, and **AWS Amplify**.
 
 - **Live Demo (AWS Amplify):** https://aws-hackathon-teu17o.amplify.app/?planId=plan-1c5bdc9901
-- **API Base (API Gateway HTTP API):** `https://ktljjv558j.execute-api.ap-south-1.amazonaws.com`
 - **Repository:** https://github.com/htan35/aws-hackathon
 
 ---
@@ -38,27 +37,7 @@ Seating 400+ guests across 40+ banquet tables at an Indian winter wedding is a t
 
 ## Architecture
 
-```text
-React + Vite + Tailwind CSS v4 (AWS Amplify Hosting)
-        |  HTTPS REST (CORS)
-        v
-Amazon API Gateway (HTTP API v2 - $default stage)
-        |
-        +--> Stateless AWS Lambda API Handlers (Python 3.11)
-        |      CreatePlan | GetPlan | StartSolve | ManualMove | TogglePin | GetRun | ListVersions
-        |       |
-        |       v
-        |    AWS Step Functions (Standard Workflow: ShaadiSeatingSolverWorkflow)
-        |      1. ValidateConstraints (Lambda) ──[infeasible]──> MarkTerminalFunction ──> Fail
-        |      2. ParallelSolver (3 branches w/ Retry, 20s Timeout, Catch fallbacks)
-        |           ├── Branch 0: greedy_warmth_first (seed 11)
-        |           ├── Branch 1: sa_multineighborhood (seed 42)
-        |           └── Branch 2: sa_conflict_repair (seed 99)
-        |      3. FinalizeAndDiff (Lambda) ──> Select best plan + compute blast-radius diff
-        |
-        +--> Amazon S3 (Claim-Check JSON snapshots, worker candidates, diffs; 7-day runs/ TTL)
-        +--> Amazon DynamoDB (ShaadiPlans: META optimistic lock, VERSION# history, RUN# status)
-```
+![Shaadi Seating Solver - AWS Architecture](assets/architecture.jpg)
 
 ---
 
@@ -108,7 +87,7 @@ sam deploy
 ```powershell
 cd frontend
 npm install
-# Create frontend/.env.local with VITE_API_URL=https://ktljjv558j.execute-api.ap-south-1.amazonaws.com
+# Create frontend/.env.local with VITE_API_URL=<your-api-gateway-url>
 npm run dev
 npm run build
 ```
