@@ -1,0 +1,229 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Shaadi Seating Solver - SAM Backend (HTTP API + Step Functions + DDB + S3)
+
+Globals:
+  Function:
+    Runtime: python3.11
+    Architectures: [x86_64]
+    CodeUri: .
+    MemorySize: 1024
+    Timeout: 30
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref ShaadiPlansTable
+        BUCKET_NAME: !Ref ArtifactsBucket
+
+Resources:
+  ShaadiPlansTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: ShaadiPlans
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+
+  ArtifactsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireWorkerArtifacts
+            Prefix: runs/
+            Status: Enabled
+            ExpirationInDays: 7
+
+  ShaadiApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowHeaders:
+          - Content-Type
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+
+  # --- HTTP API Lambdas ---
+  CreatePlanFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: functions.create_plan.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref ShaadiPlansTable }
+        - S3CrudPolicy: { BucketName: !Ref ArtifactsBucket }
+      Events:
+        Route:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiApi
+            Path: "/plans"
+            Method: POST
+
+  GetPlanFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: functions.get_plan.handler
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref ShaadiPlansTable }
+        - S3ReadPolicy: { BucketName: !Ref ArtifactsBucket }
+      Events:
+        Route:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiApi
+            Path: "/plans/{planId}"
+            Method: GET
+
+  StartSolveFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: functions.start_solve.handler
+      Environment:
+        Variables:
+          STATE_MACHINE_ARN: !Ref SolverStateMachine
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref ShaadiPlansTable }
+        - S3CrudPolicy: { BucketName: !Ref ArtifactsBucket }
+        - StepFunctionsExecutionPolicy:
+            StateMachineName: !GetAtt SolverStateMachine.Name
+      Events:
+        Route:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiApi
+            Path: "/plans/{planId}/solve"
+            Method: POST
+
+  ManualMoveFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: functions.manual_move.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref ShaadiPlansTable }
+        - S3CrudPolicy: { BucketName: !Ref ArtifactsBucket }
+      Events:
+        Route:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiApi
+            Path: "/plans/{planId}/manual-move"
+            Method: POST
+
+  TogglePinFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: functions.toggle_pin.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref ShaadiPlansTable }
+      Events:
+        Route:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiApi
+            Path: "/plans/{planId}/pin"
+            Method: POST
+
+  GetRunFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: functions.get_run.handler
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref ShaadiPlansTable }
+        - S3ReadPolicy: { BucketName: !Ref ArtifactsBucket }
+      Events:
+        Route:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiApi
+            Path: "/runs/{runId}"
+            Method: GET
+
+  ListVersionsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: functions.list_versions.handler
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref ShaadiPlansTable }
+      Events:
+        Route:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ShaadiApi
+            Path: "/plans/{planId}/versions"
+            Method: GET
+
+  # --- Step Functions Worker Lambdas ---
+  ValidateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: functions.validate.handler
+      Policies:
+        - S3ReadPolicy: { BucketName: !Ref ArtifactsBucket }
+
+  SolverWorkerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: functions.solver_worker.handler
+      MemorySize: 1769
+      Policies:
+        - S3CrudPolicy: { BucketName: !Ref ArtifactsBucket }
+
+  FinalizeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: functions.finalize.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref ShaadiPlansTable }
+        - S3CrudPolicy: { BucketName: !Ref ArtifactsBucket }
+
+  MarkTerminalFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: functions.mark_terminal.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref ShaadiPlansTable }
+
+  # --- Standard State Machine (preserves live visual graph in console) ---
+  SolverStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: ShaadiSeatingSolverWorkflow
+      Type: STANDARD
+      DefinitionUri: statemachine/solver.asl.json
+      DefinitionSubstitutions:
+        ValidateFunctionArn: !GetAtt ValidateFunction.Arn
+        SolverWorkerFunctionArn: !GetAtt SolverWorkerFunction.Arn
+        FinalizeFunctionArn: !GetAtt FinalizeFunction.Arn
+        MarkTerminalFunctionArn: !GetAtt MarkTerminalFunction.Arn
+      Policies:
+        - LambdaInvokePolicy: { FunctionName: !Ref ValidateFunction }
+        - LambdaInvokePolicy: { FunctionName: !Ref SolverWorkerFunction }
+        - LambdaInvokePolicy: { FunctionName: !Ref FinalizeFunction }
+        - LambdaInvokePolicy: { FunctionName: !Ref MarkTerminalFunction }
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for VITE_API_URL (no trailing slash)
+    Value: !Sub "https://${ShaadiApi}.execute-api.${AWS::Region}.amazonaws.com"
+  StateMachineArn:
+    Value: !Ref SolverStateMachine
+  TableName:
+    Value: !Ref ShaadiPlansTable
+  BucketName:
+    Value: !Ref ArtifactsBucket

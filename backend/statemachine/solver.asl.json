@@ -1,0 +1,251 @@
+{
+  "Comment": "Shaadi Seating Solver - 3-Worker Parallel Arena (Claim-Check via S3)",
+  "StartAt": "ValidateConstraints",
+  "States": {
+    "ValidateConstraints": {
+      "Type": "Task",
+      "Resource": "${ValidateFunctionArn}",
+      "TimeoutSeconds": 15,
+      "ResultPath": "$.validation",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.errorInfo",
+          "Next": "MarkFailed"
+        }
+      ],
+      "Next": "IsFeasible"
+    },
+    "IsFeasible": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.validation.feasible",
+          "BooleanEquals": true,
+          "Next": "ParallelSolver"
+        }
+      ],
+      "Default": "MarkInfeasible"
+    },
+    "MarkInfeasible": {
+      "Type": "Task",
+      "Resource": "${MarkTerminalFunctionArn}",
+      "Parameters": {
+        "planId.$": "$.planId",
+        "runId.$": "$.runId",
+        "terminalStatus": "INFEASIBLE",
+        "reason.$": "$.validation.reason",
+        "deficits.$": "$.validation.deficits"
+      },
+      "Next": "InfeasibleFail"
+    },
+    "InfeasibleFail": {
+      "Type": "Fail",
+      "Error": "InfeasibleConstraints",
+      "Cause": "Pre-flight feasibility check rejected input constraints."
+    },
+    "ParallelSolver": {
+      "Type": "Parallel",
+      "ResultPath": "$.workerResults",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.errorInfo",
+          "Next": "MarkFailed"
+        }
+      ],
+      "Branches": [
+        {
+          "StartAt": "WorkerGreedy",
+          "States": {
+            "WorkerGreedy": {
+              "Type": "Task",
+              "Resource": "${SolverWorkerFunctionArn}",
+              "Parameters": {
+                "planId.$": "$.planId",
+                "runId.$": "$.runId",
+                "mode.$": "$.mode",
+                "inputKey.$": "$.inputKey",
+                "workerId": "greedy_warmth",
+                "workerIndex": 0,
+                "strategy": "greedy_warmth_first",
+                "seed": 11,
+                "timeBudgetS": 1.2
+              },
+              "TimeoutSeconds": 20,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Lambda.ServiceException",
+                    "Lambda.AWSLambdaException",
+                    "Lambda.SdkClientException",
+                    "Lambda.TooManyRequestsException"
+                  ],
+                  "IntervalSeconds": 1,
+                  "MaxAttempts": 2,
+                  "BackoffRate": 2.0
+                }
+              ],
+              "Catch": [
+                {
+                  "ErrorEquals": ["States.ALL"],
+                  "ResultPath": "$.workerError",
+                  "Next": "GreedyFallback"
+                }
+              ],
+              "End": true
+            },
+            "GreedyFallback": {
+              "Type": "Pass",
+              "Parameters": {
+                "workerId": "greedy_warmth",
+                "workerIndex": 0,
+                "strategy": "greedy_warmth_first",
+                "status": "FAILED",
+                "error.$": "$.workerError.Error"
+              },
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "WorkerSAA",
+          "States": {
+            "WorkerSAA": {
+              "Type": "Task",
+              "Resource": "${SolverWorkerFunctionArn}",
+              "Parameters": {
+                "planId.$": "$.planId",
+                "runId.$": "$.runId",
+                "mode.$": "$.mode",
+                "inputKey.$": "$.inputKey",
+                "workerId": "sa_multineighborhood_a",
+                "workerIndex": 1,
+                "strategy": "sa_multineighborhood",
+                "seed": 42,
+                "timeBudgetS": 1.8
+              },
+              "TimeoutSeconds": 20,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Lambda.ServiceException",
+                    "Lambda.AWSLambdaException",
+                    "Lambda.SdkClientException",
+                    "Lambda.TooManyRequestsException"
+                  ],
+                  "IntervalSeconds": 1,
+                  "MaxAttempts": 2,
+                  "BackoffRate": 2.0
+                }
+              ],
+              "Catch": [
+                {
+                  "ErrorEquals": ["States.ALL"],
+                  "ResultPath": "$.workerError",
+                  "Next": "SAAFallback"
+                }
+              ],
+              "End": true
+            },
+            "SAAFallback": {
+              "Type": "Pass",
+              "Parameters": {
+                "workerId": "sa_multineighborhood_a",
+                "workerIndex": 1,
+                "strategy": "sa_multineighborhood",
+                "status": "FAILED",
+                "error.$": "$.workerError.Error"
+              },
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "WorkerSAB",
+          "States": {
+            "WorkerSAB": {
+              "Type": "Task",
+              "Resource": "${SolverWorkerFunctionArn}",
+              "Parameters": {
+                "planId.$": "$.planId",
+                "runId.$": "$.runId",
+                "mode.$": "$.mode",
+                "inputKey.$": "$.inputKey",
+                "workerId": "sa_conflict_repair_b",
+                "workerIndex": 2,
+                "strategy": "sa_conflict_repair",
+                "seed": 99,
+                "timeBudgetS": 1.8
+              },
+              "TimeoutSeconds": 20,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "Lambda.ServiceException",
+                    "Lambda.AWSLambdaException",
+                    "Lambda.SdkClientException",
+                    "Lambda.TooManyRequestsException"
+                  ],
+                  "IntervalSeconds": 1,
+                  "MaxAttempts": 2,
+                  "BackoffRate": 2.0
+                }
+              ],
+              "Catch": [
+                {
+                  "ErrorEquals": ["States.ALL"],
+                  "ResultPath": "$.workerError",
+                  "Next": "SABFallback"
+                }
+              ],
+              "End": true
+            },
+            "SABFallback": {
+              "Type": "Pass",
+              "Parameters": {
+                "workerId": "sa_conflict_repair_b",
+                "workerIndex": 2,
+                "strategy": "sa_conflict_repair",
+                "status": "FAILED",
+                "error.$": "$.workerError.Error"
+              },
+              "End": true
+            }
+          }
+        }
+      ],
+      "Next": "FinalizeAndDiff"
+    },
+    "FinalizeAndDiff": {
+      "Type": "Task",
+      "Resource": "${FinalizeFunctionArn}",
+      "TimeoutSeconds": 20,
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.errorInfo",
+          "Next": "MarkFailed"
+        }
+      ],
+      "End": true
+    },
+    "MarkFailed": {
+      "Type": "Task",
+      "Resource": "${MarkTerminalFunctionArn}",
+      "Parameters": {
+        "planId.$": "$.planId",
+        "runId.$": "$.runId",
+        "terminalStatus": "FAILED",
+        "reason.$": "$.errorInfo.Error",
+        "cause.$": "$.errorInfo.Cause"
+      },
+      "Next": "WorkflowFailed"
+    },
+    "WorkflowFailed": {
+      "Type": "Fail",
+      "Error": "WorkflowExecutionFailed",
+      "Cause": "Task failed; DynamoDB optimistic lock released."
+    }
+  }
+}

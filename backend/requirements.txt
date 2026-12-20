@@ -1,0 +1,1 @@
+# Pure Python 3.12 stdlib + Lambda-provided boto3 only
